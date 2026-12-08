@@ -1,2 +1,3 @@
 -r requirements-training.txt
-torchcfm==1.0.7
+# Install the original public source revision in a separate environment.
+torchcfm @ git+https://github.com/atong01/conditional-flow-matching.git@7c653857de4c25b979a740ef8b6a5d5ddb09b6c1

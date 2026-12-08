@@ -20,13 +20,14 @@ def main():
     p.add_argument("--units",type=int,help="override training units for a smoke run")
     p.add_argument("--batch",type=int)
     p.add_argument("--local",type=int,help="override local steps")
+    p.add_argument("--checkpoint-every",type=int)
     p.add_argument("--resume",type=Path)
     a=p.parse_args()
     cfg=asdict(PLANS[a.plan])
     cfg["seed"]=a.seed
-    for k in ("units","batch","local"):
+    for k in ("units","batch","local","checkpoint_every"):
         if getattr(a,k) is not None: cfg[k]=getattr(a,k)
-    if min(cfg["units"],cfg["batch"],cfg["local"])<1: p.error("positive training quantities required")
+    if min(cfg["units"],cfg["batch"],cfg["local"],cfg["checkpoint_every"])<1: p.error("positive training quantities required")
     if cfg["policy"]=="central" and a.upstream is None: p.error("central requires --upstream")
     plan=Plan(**cfg)
     a.out.mkdir(parents=True,exist_ok=False)

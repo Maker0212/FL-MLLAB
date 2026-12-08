@@ -1,60 +1,81 @@
 # FL-MLLAB
 
-Federated learning and generative model experiments | 聯邦生成式學習實驗程式庫
+**Federated Learning and Generative Models | 聯邦生成式學習實驗程式庫**
 
-A standalone research companion for the technical report **聯邦 LLM/VLM 技術研析與驗證**. This repository focuses on federated generative learning: data heterogeneity, Flow Matching, Drifting and low-rank adaptation. It is a CPU verification release, not a claim of new state-of-the-art methods or a full reproduction of the report's GPU benchmarks.
+Research companion for **聯邦 LLM/VLM 技術研析與驗證**. The report covers federated generative learning, Flow Matching, Drifting, Stable Diffusion/LoRA, heterogeneity, personalization and privacy diagnostics.
 
-## Quick start
+This repository contains selected original experiment components and portable training implementations. It does not claim that all historical GPU experiments are reproduced.
 
-Python 3.10+ is recommended.
+## Quick start (NumPy-only)
 
 ```bash
 git clone https://github.com/Maker0212/FL-MLLAB.git
 cd FL-MLLAB
 python -m venv .venv
-source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
+source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
-python -m fl_mllab fm --seed 0
-python -m fl_mllab drifting --seed 0
-python -m fl_mllab lora --seed 0
-python -m fl_mllab partition --seed 0 --output outputs/partitions.json
+python -m fl_mllab fm
+python -m fl_mllab drifting
+python -m fl_mllab lora
+python -m fl_mllab partition --output outputs/partitions.json
 ```
 
-All four commands use synthetic data or analytical moments by default; no downloads, GPU or credentials are required.
+Windows PowerShell: activate with `.venv\Scripts\Activate.ps1`.
 
-## Experiment index
+## Neural image training
 
-| Report section | Entry point | What it verifies | Status |
-| --- | --- | --- | --- |
-| 3.1 / 4.1: data heterogeneity | `python -m fl_mllab partition` | IID, class-wise Dirichlet label skew, within-class feature clustering; exact coverage and provenance | Original partition module and tests |
-| 3.2 / 4.2: Flow Matching | `python -m fl_mllab fm` | Exact-gradient affine FM regression; E=1 pooled equivalence and E=5 local-update effect | Standalone analytic example |
-| 3.3 / 4.3: Drifting | `python -m fl_mllab drifting` | Fixed synthetic query local vs pooled feature displacement | Original NumPy reference operator plus standalone diagnostic |
-| 3.4 / 4.4: LoRA | `python -m fl_mllab lora` | Factor-average vs product-average algebra | Standalone portable analysis of the same identity |
+```bash
+python -m pip install -r requirements-training.txt
+python -m fl_mllab.training.run_images --model fm --synthetic --clients 2 --rounds 1 --batch 2 --out outputs/fm_smoke
+python -m fl_mllab.training.run_images --model drifting --synthetic --clients 2 --rounds 1 --batch 2 --out outputs/drift_smoke
+```
 
-See [experiment notes](docs/EXPERIMENTS.md) for assumptions, output fields and limitations.
+For real CIFAR-10, original UNet training, local SD1.4 LoRA, sampling and evaluation, see [training guide](docs/TRAINING.md).
+
+## Report-to-code index
+
+| Report section | Implementation | Scope |
+| --- | --- | --- |
+| 3.1 / 4.1 Data heterogeneity | `partitions.py`, `training/federated.py` | Original partition; portable FedAvg/FedSGD/FedAdam/FedProx |
+| 3.2 / 4.2 Flow Matching | `fm.py`, `training/fm_original.py`, `training/run_original_fm.py`, `training/run_images.py` | Original B2 UNet component; portable conditional/unconditional FM |
+| 3.3 / 4.3 Drifting | `numpy_reference.py`, `training/drifting.py`, `training/run_images.py` | Original reference operator; portable one-step image training |
+| 3.4 / 4.4 Diffusion/LoRA | `lora.py`, `training/lora_core.py`, `training/sd_cache.py`, `training/sd_lora.py`, `training/sd_sample.py` | Original LoRA core; portable domain-federated SD training |
+| 4.1 Evaluation | `evaluation/` | FD, KID, precision/recall, class coverage |
+| 4.5 Personalization | `personalization/private_block.py` | Original shared/private parameter interface; not full training |
+| 4.5 Privacy | `privacy/` | Original grouped copy detector; no formal DP guarantee |
+| 4.6 Analysis | `scripts/plot_training.py` | Portable training plots |
 
 ## Repository layout
 
 ```text
 fl_mllab/
-  partitions.py       # IID / label skew / feature skew
-  fm.py               # analytical FM verification
-  numpy_reference.py  # Drifting operator reference
-  drifting_demo.py    # fixed-feature diagnostic
-  lora.py             # factor aggregation comparison
-  __main__.py         # CLI
-tests/                # CPU unit tests
-docs/                 # experimental contracts and coverage
-THIRD_PARTY_LICENSE   # MIT notice for the upstream Drifting operator
+  training/         # FL optimizers, FM, Drifting, SD/LoRA
+  evaluation/       # feature metrics and class coverage
+  personalization/  # shared/private parameter interface
+  privacy/          # grouped pixel-copy diagnostic
+  partitions.py     # IID / label skew / feature skew
+  fm.py             # analytic CPU check
+  numpy_reference.py
+  lora.py
+configs/            # example contracts
+scripts/            # visualization
+tests/              # unit tests (training tests need optional dependencies)
+docs/               # assumptions, training and provenance
 ```
 
-## Scope and reproducibility
+## Documentation and limitations
 
-The partition and NumPy reference modules are selected components from the experimental codebase; the small CLI examples are standalone reimplementations of technical checks, not the historical full-scale runs. No private data, checkpoints, unpublished result files or infrastructure configuration are distributed here. CIFAR-10 image generation, ImageNet reproduction, DomainNet Stable Diffusion training, personalization and privacy runs are not reproduced by these scripts. The current release does not train LLM/VLM models or provide a formal DP guarantee.
+- [Training guide](docs/TRAINING.md)
+- [CPU experiment notes](docs/EXPERIMENTS.md)
+- [Source and release scope](docs/SOURCE_NOTES.md)
 
-The Drifting reference includes the upstream MIT notice in [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE). A project-wide license has not yet been selected; do not infer an open-source license for other files merely from public visibility.
+The code distinguishes original components from new portable wrappers and synthetic verification examples. Historical multi-seed results, weights, datasets, exact environment locks and internal research records are not distributed. Full GPU training and report-level metrics are not independently revalidated here. The current package does not train LLM/VLM models, and does not establish formal differential privacy.
+
+## License
+
+The Drifting reference retains the upstream MIT notice in [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE). External frameworks, models and data have their own licenses. No project-wide license is selected; public availability alone does not grant an open-source license.
 
 ## 中文說明
 
-本程式庫為研究報告的實驗輔助程式，第一版提供不依賴 GPU 的可執行驗證、原實驗資料分割模組與 Drifting 參考算子。完整影像生成訓練及報告中的 FID/KID/FD-DINO 數字不由本版重現，避免將簡化驗證誤認為正式實驗。各模組假設及輸出定義見 [Experiment notes](docs/EXPERIMENTS.md)。
+本程式庫整理聯邦生成式學習的原始實驗元件、可攜式訓練入口及評估工具，並清楚區分原始程式與簡化驗證。FM、Drifting、Stable Diffusion/LoRA 可作為主要實驗方向；個人化與隱私目前提供原始核心介面與診斷工具。完整歷史實驗尚未全部移植及重新驗證，不應將簡化結果當成報告中的 FID/KID/FD-DINO 數字。

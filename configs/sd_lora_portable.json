@@ -1,0 +1,12 @@
+{
+  "model": "local SD1.4",
+  "mode": "fl",
+  "aggregation": "factor",
+  "rank": 24,
+  "rounds": 32,
+  "local_steps": 25,
+  "batch": 8,
+  "lr": 0.0001,
+  "seed": 0,
+  "note": "Portable domain training with equal client weights. Cache and sampling differ from historical DomainNet run."
+}

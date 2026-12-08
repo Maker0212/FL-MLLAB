@@ -65,7 +65,7 @@ def main():
             y=torch.arange(16,device=a.device)%10 if a.conditional else None
             samples=fm_sample(model,torch.randn(16,3,32,32,device=a.device),steps=16,y=y)
         else: samples=model(torch.randn(16,model.zdim,device=a.device))
-    torch.save({"model":model.state_dict(),"config":vars(a)},a.out/"model.pt")
+    torch.save({"model":model.state_dict(),"config":{k:str(v) if isinstance(v,Path) else v for k,v in vars(a).items()}},a.out/"model.pt")
     np.save(a.out/"samples.npy",samples.cpu().numpy())
     (a.out/"history.json").write_text(json.dumps(history,indent=2))
     (a.out/"partition.json").write_text(json.dumps(manifest,indent=2))
