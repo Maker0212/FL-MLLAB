@@ -34,3 +34,13 @@ python -m fl_mllab.evaluation.fid_images --real /path/to/real_images --fake outp
 ```
 
 Clean-FID may fetch its public Inception weights on first use. Use the same reference split, preprocessing, sample counts and implementation as the intended evaluation. Sixteen smoke images cannot support a meaningful FID comparison. FD-DINO is computed by the feature-matrix evaluator with matched external DINO features; no encoder weights are bundled.
+
+## Generated-data augmentation
+
+Use samples and conditioning labels from a trained conditional portable FM model (set --sample-count to the intended number), or other authorized generated images with integer labels. Training labels are not independently validated. For large sample counts, GPU memory scales with the number of simultaneous samples; generate modest batches or provide your own arrays.
+
+```bash
+python -m fl_mllab.augmentation.run_classifier --generated outputs/fm_cond/samples.npy --labels outputs/fm_cond/conditioning_labels.npy --data data --device cuda --out outputs/augmentation
+```
+
+Both arms use the same initial classifier seed, real partition, local steps, round count and batch size; the augmented arm replaces a fixed fraction of each batch with samples from a common synthetic pool. Accuracy is measured on the untouched official CIFAR-10 test split. This is a portable fixed-exposure comparison; it does not reproduce the earlier industrial restoration or rare-class experiments. It does not establish that conditioning labels are correct or that generated data is private.

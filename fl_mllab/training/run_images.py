@@ -26,6 +26,7 @@ def main():
     p.add_argument("--local-optimizer",choices=["sgd","adam"],default="sgd")
     p.add_argument("--alpha",type=float,default=.3)
     p.add_argument("--conditional",action="store_true")
+    p.add_argument("--sample-count",type=int,default=16)
     p.add_argument("--seed",type=int,default=0)
     p.add_argument("--device",default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--data",type=Path,default=Path("data"))
@@ -33,7 +34,7 @@ def main():
     p.add_argument("--synthetic",action="store_true")
     p.add_argument("--out",type=Path,required=True)
     a=p.parse_args()
-    if min(a.clients,a.rounds,a.batch,a.local_steps)<1 or (a.conditional and a.model!="fm"): p.error("invalid training configuration")
+    if min(a.clients,a.rounds,a.batch,a.local_steps,a.sample_count)<1 or (a.conditional and a.model!="fm"): p.error("invalid training configuration")
     torch.manual_seed(a.seed)
     rng=np.random.default_rng(a.seed)
     if a.synthetic:
@@ -62,11 +63,12 @@ def main():
     model.eval()
     with torch.no_grad():
         if a.model=="fm":
-            y=torch.arange(16,device=a.device)%10 if a.conditional else None
-            samples=fm_sample(model,torch.randn(16,3,32,32,device=a.device),steps=16,y=y)
-        else: samples=model(torch.randn(16,model.zdim,device=a.device))
+            y=torch.arange(a.sample_count,device=a.device)%10 if a.conditional else None
+            samples=fm_sample(model,torch.randn(a.sample_count,3,32,32,device=a.device),steps=16,y=y)
+        else: samples=model(torch.randn(a.sample_count,model.zdim,device=a.device))
     torch.save({"model":model.state_dict(),"config":{k:str(v) if isinstance(v,Path) else v for k,v in vars(a).items()}},a.out/"model.pt")
     np.save(a.out/"samples.npy",samples.cpu().numpy())
+    if a.model=="fm" and a.conditional: np.save(a.out/"conditioning_labels.npy",y.cpu().numpy())
     (a.out/"history.json").write_text(json.dumps(history,indent=2))
     (a.out/"partition.json").write_text(json.dumps(manifest,indent=2))
     (a.out/"config.json").write_text(json.dumps(vars(a),default=str,indent=2))

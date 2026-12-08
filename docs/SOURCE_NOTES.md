@@ -14,3 +14,5 @@ Selected original experiment components were ported with infrastructure-specific
 | training/run_original_fm.py | New wrapper around the original FM training component |
 
 The original Drifting reference uses third-party MIT code; see THIRD_PARTY_LICENSE. External torchcfm, torch, torchvision, diffusers, transformers and model/dataset providers have separate terms. No third-party weights are redistributed. The repository is not an end-to-end reproduction of all report results. No formal privacy claim is made. A project-wide license remains undecided.
+
+Additional new portable scripts include SD latent caching, domain-federated LoRA training and sampling (using the selected original adapters), one-step student training, personalized FM, gradient clipping, class coverage, Clean-FID wrapper, and fixed-exposure data augmentation. These are not historical training scripts. Historical results are not claimed from these ports.
