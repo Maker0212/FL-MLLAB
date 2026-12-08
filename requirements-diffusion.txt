@@ -1,0 +1,4 @@
+-r requirements-training.txt
+diffusers>=0.30,<1
+transformers>=4.40,<5
+safetensors>=0.4,<1

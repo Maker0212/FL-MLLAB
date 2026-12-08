@@ -1,0 +1,15 @@
+{
+  "model": "OT-CFM-style CIFAR-10 UNet",
+  "policy": "fedavg",
+  "units": 800,
+  "clients": 10,
+  "local": 50,
+  "partition": "dir03",
+  "batch": 128,
+  "lr": 0.0002,
+  "seed": 0,
+  "warmup": 5000,
+  "clip": 1,
+  "checkpoint_every": 20000,
+  "note": "Original B2 engineering plan; not the later matched-evaluation multi-seed recipe."
+}

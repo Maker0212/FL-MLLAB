@@ -1,0 +1,13 @@
+{
+  "model": "fm",
+  "method": "fedavg",
+  "partition": "Dirichlet",
+  "clients": 10,
+  "rounds": 200,
+  "local_steps": 5,
+  "batch": 32,
+  "lr": 0.001,
+  "alpha": 0.3,
+  "seed": 0,
+  "note": "Portable baseline; not a report reproduction configuration."
+}
