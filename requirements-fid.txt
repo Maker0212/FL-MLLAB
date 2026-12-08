@@ -1,0 +1,2 @@
+-r requirements-training.txt
+clean-fid>=0.1.35,<1
