@@ -59,7 +59,8 @@ def seed_all(seed, device):
     np.random.seed(seed)
     torch.random.default_generator.manual_seed(seed)
     if device.type == "cuda":
-        torch.cuda.manual_seed(seed)
+        with torch.cuda.device(device):
+            torch.cuda.manual_seed(seed)
 
 
 def split(labels, clients, policy, seed, batch):
@@ -289,7 +290,7 @@ class Trainer:
         self.ema_model.load_state_dict(data["ema_model"])
         self.optim.load_state_dict(data["optim"])
         self.sched.load_state_dict(data["sched"])
-        expected_cursor = self.unit * self.plan.local
+        expected_cursor = self.unit * (self.plan.local if self.plan.policy == "fedavg" else 1)
         for stream, cursor in zip(self.streams, data["cursors"], strict=True):
             if type(cursor) is not int or cursor != expected_cursor:
                 raise ValueError("checkpoint cursor mismatch")

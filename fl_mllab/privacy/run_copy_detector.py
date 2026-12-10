@@ -17,6 +17,7 @@ def main():
     flat=to_flat(q)
     result=ref.top2(flat)
     check=audit(ref,flat)
+    if not check["match"]: raise RuntimeError("candidate detector failed brute-force audit; no valid count reported")
     print(json.dumps({"queries":len(flat),"flagged":int(flags(result).sum()),"audit":check,
                       "note":"uncalibrated grouped pixel-copy diagnostic; no privacy guarantee"},indent=2))
 

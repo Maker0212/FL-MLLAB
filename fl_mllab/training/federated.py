@@ -29,13 +29,17 @@ def weighted_mean(states,weights):
         raise ValueError("invalid aggregation weights")
     if any(s.keys()!=states[0].keys() for s in states):
         raise ValueError("parameter key mismatch")
+    for s in states:
+        for k,v in s.items():
+            if v.shape!=states[0][k].shape or v.dtype!=states[0][k].dtype or not torch.isfinite(v).all():
+                raise ValueError("incompatible or nonfinite aggregation tensor")
     return {k:sum(s[k]*w for s,w in zip(states,weights)) for k in states[0]}
 
 
 class FederatedTrainer:
     def __init__(self,model,weights,method="fedavg",local_steps=1,lr=1e-3,
                  server_lr=1e-3,prox_mu=0.,clip=0.,local_optimizer="sgd"):
-        if method not in ("fedavg","fedprox","fedadam","fedsgd") or local_steps<1 or lr<=0 or server_lr<=0 or prox_mu<0 or clip<0:
+        if method not in ("fedavg","fedprox","fedadam","fedsgd") or local_steps<1 or not all(math.isfinite(x) for x in (lr,server_lr,prox_mu,clip)) or lr<=0 or server_lr<=0 or prox_mu<0 or clip<0:
             raise ValueError("invalid optimizer configuration")
         if method=="fedsgd" and local_steps!=1:
             raise ValueError("FedSGD requires one gradient per client per round")
@@ -45,7 +49,7 @@ class FederatedTrainer:
             raise ValueError("unknown local optimizer")
         self.model=model
         self.weights=list(weights)
-        weighted_mean([{"check":torch.tensor(0.)} for _ in weights],self.weights)
+        weighted_mean([{"check":torch.tensor(0.)} for _ in self.weights],self.weights)
         self.method,self.local_steps,self.lr=method,local_steps,lr
         self.prox_mu,self.clip,self.local_optimizer=prox_mu,clip,local_optimizer
         self.server=torch.optim.Adam(list(trainable(model).values()),lr=server_lr) if method=="fedadam" else None
@@ -92,4 +96,4 @@ class FederatedTrainer:
             restore(self.model,target)
         if any(not torch.isfinite(p).all() for p in params.values()):
             raise FloatingPointError("nonfinite model")
-        return sum(losses)/len(losses)
+        return sum(w*sum(losses[i*self.local_steps:(i+1)*self.local_steps])/self.local_steps for i,w in enumerate(self.weights))

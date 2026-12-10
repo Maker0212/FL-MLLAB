@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import torch
 from .lora_core import attach_lora,layers,set_adapter
+from .model_identity import fingerprint,COMPONENTS
 
 
 def main():
@@ -18,6 +19,7 @@ def main():
     if a.out.exists() or a.steps<1: p.error("new output file and positive steps required")
     from diffusers import StableDiffusionPipeline
     ck=torch.load(a.adapter,map_location="cpu",weights_only=True)
+    if ck.get("model_sha256")!=fingerprint(a.model,COMPONENTS): p.error("adapter model fingerprint mismatch")
     pipe=StableDiffusionPipeline.from_pretrained(a.model,local_files_only=True,use_safetensors=True,torch_dtype=torch.float32).to(a.device)
     attach_lora(pipe.unet,ck["rank"],ck["seed"],exact=ck["aggregation"] in ("exact","fedex"),expect_sd=True)
     set_adapter(pipe.unet,ck["adapter"])

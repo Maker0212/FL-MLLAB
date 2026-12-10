@@ -74,7 +74,7 @@ docs/               # assumptions, training and provenance
 - [Source and release scope](docs/SOURCE_NOTES.md)
 - [Additional portable experiments](docs/EXTENSIONS.md)
 
-The code distinguishes original components from new portable wrappers and synthetic verification examples. Historical multi-seed results, weights, datasets, exact environment locks and internal research records are not distributed. Full GPU training and report-level metrics are not independently revalidated here. The current package does not train LLM/VLM models, and does not establish formal differential privacy.
+The code distinguishes original components from new portable wrappers and synthetic verification examples. Historical multi-seed results, weights, datasets, exact environment locks and internal research records are not distributed. Full GPU training and report-level metrics are not independently revalidated here. See [CPU CI runs](https://github.com/Maker0212/FL-MLLAB/actions) for actual verification status. The current package does not train LLM/VLM models, and does not establish formal differential privacy.
 
 ## License
 

@@ -1,5 +1,5 @@
 {
-  "model": "OT-CFM-style CIFAR-10 UNet",
+  "model": "CIFAR-10 UNet, independent-coupling ConditionalFlowMatcher (sigma=0)",
   "policy": "fedavg",
   "units": 800,
   "clients": 10,

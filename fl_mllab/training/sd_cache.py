@@ -8,6 +8,7 @@ import csv
 from pathlib import Path
 import numpy as np
 import torch
+from .model_identity import fingerprint,COMPONENTS
 
 
 def main():
@@ -33,6 +34,7 @@ def main():
     paths=[(root/r["image"]).resolve() for r in rows]
     if any(not x.is_relative_to(root) or not x.is_file() for x in paths): p.error("image must exist inside data root")
     transform=T.Compose([T.Resize(a.resolution),T.CenterCrop(a.resolution),T.ToTensor(),T.Normalize([.5]*3,[.5]*3)])
+    model_id=fingerprint(a.model,COMPONENTS)
     torch.manual_seed(a.seed)
     vae=AutoencoderKL.from_pretrained(a.model/"vae",local_files_only=True,use_safetensors=True).to(a.device).eval()
     latent=[]
@@ -53,6 +55,6 @@ def main():
             embeds.append(encoder(tokens.input_ids.to(a.device))[0].cpu().numpy())
     a.out.parent.mkdir(parents=True,exist_ok=True)
     with a.out.open("xb") as f:
-        np.savez_compressed(f,latents=np.concatenate(latent),embeddings=np.concatenate(embeds),domains=np.asarray([r["domain"] for r in rows]))
+        np.savez_compressed(f,latents=np.concatenate(latent),embeddings=np.concatenate(embeds),domains=np.asarray([r["domain"] for r in rows]),model_sha256=np.asarray(model_id))
 
 if __name__=="__main__": main()

@@ -11,7 +11,7 @@ MAX_FPR, MIN_TPR = .01, .95
 def to_flat(x):
     """uint8 HWC/CHW images or float [0,1] HWC -> float32 [N,3072] in HWC order (same order for every input)."""
     x = np.asarray(x)
-    if x.ndim != 4: raise ValueError('4-D image batch required')
+    if x.ndim != 4 or not len(x): raise ValueError('nonempty 4-D image batch required')
     if x.shape[1] == 3 and x.shape[-1] != 3: x = x.transpose(0, 2, 3, 1)
     if x.shape[1:] != (32, 32, 3): raise ValueError('32x32x3 images required')
     f = x.astype(np.float32) / 255. if x.dtype == np.uint8 else x.astype(np.float32)
@@ -23,13 +23,16 @@ class Reference:
     def __init__(self, images_u8, group_ids, device=None):
         self.dev = device or ('cuda' if torch.cuda.is_available() else 'cpu')
         self.R = to_flat(images_u8).to(self.dev); self.Rd = self.R.double(); self.rn = (self.R ** 2).sum(1)
-        self.g = torch.as_tensor(np.asarray(group_ids, dtype=np.int64)).to(self.dev)
+        groups=np.asarray(group_ids)
+        if groups.ndim!=1 or not np.issubdtype(groups.dtype,np.integer): raise ValueError('integer group ID vector required')
+        self.g = torch.as_tensor(groups.astype(np.int64)).to(self.dev)
         if len(self.g) != len(self.R) or len(torch.unique(self.g)) < 2: raise ValueError('at least two reference groups required')
 
     @torch.no_grad()
     def top2(self, Q):
         """Q float32 [N,3072] (cpu). Returns dict of numpy arrays: d1,d2,g1,g2,i1,i2 (grouped) and r1,r2 (ungrouped records)."""
         out = {k: [] for k in ('d1', 'd2', 'g1', 'g2', 'i1', 'i2', 'r1', 'r2')}
+        if Q.ndim!=2 or Q.shape[1]!=self.R.shape[1] or not len(Q) or not torch.isfinite(Q).all(): raise ValueError('invalid query matrix')
         k = min(K_CAND, len(self.R))
         for s in range(0, len(Q), CHUNK):
             q = Q[s:s + CHUNK].to(self.dev); d2 = (q ** 2).sum(1)[:, None] + self.rn[None, :] - 2 * q @ self.R.T
@@ -49,12 +52,19 @@ class Reference:
     @torch.no_grad()
     def brute_top2(self, Q):
         """Full float64 group-wise minimum, for the audit subset only."""
-        q = Q.to(self.dev).double(); step = max(1, 200_000 // len(self.Rd))  # direct differences, never the expansion formula
-        D = torch.cat([torch.linalg.vector_norm(q[i:i + step, None, :] - self.Rd[None], dim=2) for i in range(0, len(q), step)])
-        labels, inv = torch.unique(self.g, return_inverse=True)
-        mins = torch.full((len(q), len(labels)), float('inf'), dtype=D.dtype, device=D.device).scatter_reduce(1, inv[None].expand(len(q), -1), D, reduce='amin')
-        v, ix = mins.sort(1)
-        return v[:, 0].cpu().numpy(), v[:, 1].cpu().numpy(), labels[ix[:, 0]].cpu().numpy(), labels[ix[:, 1]].cpu().numpy()
+        q=Q.to(self.dev).double()
+        labels,inv=torch.unique(self.g,return_inverse=True)
+        result=[]
+        # Bound the direct-difference temporary in both query and reference axes.
+        for i in range(0,len(q),8):
+            qs=q[i:i+8]
+            mins=torch.full((len(qs),len(labels)),float('inf'),dtype=torch.float64,device=q.device)
+            for j in range(0,len(self.Rd),256):
+                distances=torch.linalg.vector_norm(qs[:,None,:]-self.Rd[None,j:j+256,:],dim=2)
+                mins.scatter_reduce_(1,inv[None,j:j+256].expand(len(qs),-1),distances,reduce='amin',include_self=True)
+            v,ix=mins.sort(1)
+            result.append((v[:,0],v[:,1],labels[ix[:,0]],labels[ix[:,1]]))
+        return tuple(torch.cat([r[i] for r in result]).cpu().numpy() for i in range(4))
 
 
 def flags(res): return res['d1'] < res['d2'] / 3

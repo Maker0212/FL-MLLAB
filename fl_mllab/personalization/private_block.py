@@ -1,17 +1,21 @@
 """Explicit shared/private interface for the existing U-Net middle-block baseline."""
+import math
 import torch
 def private_key(k):return k.startswith('mid_block.')
 def split(state):
     return ({k:v.detach().cpu().clone() for k,v in state.items() if not private_key(k)},
             {k:v.detach().cpu().clone() for k,v in state.items() if private_key(k)})
 def merge(shared,private):
-    assert not set(shared)&set(private)
-    assert all(not private_key(k) for k in shared) and all(private_key(k) for k in private)
+    if set(shared)&set(private) or any(private_key(k) for k in shared) or any(not private_key(k) for k in private):
+        raise ValueError("invalid shared/private key partition")
     return {**shared,**private}
 def aggregate(uploads,weights):
-    assert abs(sum(weights)-1)<1e-12
-    assert all(set(u)==set(uploads[0]) for u in uploads)
-    assert all(not private_key(k) for k in uploads[0]), 'Private parameters crossed server interface'
+    if not uploads or len(uploads)!=len(weights) or any(not math.isfinite(w) or w<0 for w in weights) or abs(sum(weights)-1)>=1e-12:
+        raise ValueError('invalid aggregation weights')
+    if any(set(u)!=set(uploads[0]) for u in uploads): raise ValueError('upload keys mismatch')
+    if any(private_key(k) for u in uploads for k in u): raise ValueError('Private parameters crossed server interface')
+    if any(v.shape!=uploads[0][k].shape or v.dtype!=uploads[0][k].dtype or not torch.isfinite(v).all() for u in uploads for k,v in u.items()):
+        raise ValueError('invalid upload tensor')
     out={k:torch.zeros_like(v) for k,v in uploads[0].items()}
     for u,w in zip(uploads,weights):
         for k in out:out[k].add_(u[k],alpha=float(w))
@@ -24,7 +28,7 @@ def selfcheck(initial):
     assert torch.equal(aggregate(tiny,[.25,.75])['weight'],torch.tensor([4.,6.]))
     blocked=False
     try:aggregate([{'mid_block.test':torch.zeros(1)}],[1.])
-    except AssertionError:blocked=True
+    except ValueError:blocked=True
     assert blocked
     # Interleaving two optimizers referencing one loaded tensor must not share momentum.
     q=torch.nn.Parameter(torch.tensor([0.]));opts=[torch.optim.Adam([q],lr=.1) for _ in range(2)]

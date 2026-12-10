@@ -27,6 +27,8 @@ def main():
     p.add_argument("--alpha",type=float,default=.3)
     p.add_argument("--conditional",action="store_true")
     p.add_argument("--sample-count",type=int,default=16)
+    p.add_argument("--sample-batch",type=int,default=32)
+    p.add_argument("--sample-seed",type=int,default=1000)
     p.add_argument("--seed",type=int,default=0)
     p.add_argument("--device",default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--data",type=Path,default=Path("data"))
@@ -34,7 +36,7 @@ def main():
     p.add_argument("--synthetic",action="store_true")
     p.add_argument("--out",type=Path,required=True)
     a=p.parse_args()
-    if min(a.clients,a.rounds,a.batch,a.local_steps,a.sample_count)<1 or (a.conditional and a.model!="fm"): p.error("invalid training configuration")
+    if min(a.clients,a.rounds,a.batch,a.local_steps,a.sample_count,a.sample_batch)<1 or (a.conditional and a.model!="fm"): p.error("invalid training configuration")
     torch.manual_seed(a.seed)
     rng=np.random.default_rng(a.seed)
     if a.synthetic:
@@ -61,11 +63,19 @@ def main():
     for r in range(a.rounds):
         history.append({"round":r+1,"loss":trainer.round(loss_fn),"examples":(r+1)*a.clients*a.local_steps*a.batch})
     model.eval()
+    sample_rng=torch.Generator(device=a.device).manual_seed(a.sample_seed)
+    generated=[]
     with torch.no_grad():
-        if a.model=="fm":
-            y=torch.arange(a.sample_count,device=a.device)%10 if a.conditional else None
-            samples=fm_sample(model,torch.randn(a.sample_count,3,32,32,device=a.device),steps=16,y=y)
-        else: samples=model(torch.randn(a.sample_count,model.zdim,device=a.device))
+        for start in range(0,a.sample_count,a.sample_batch):
+            count=min(a.sample_batch,a.sample_count-start)
+            if a.model=="fm":
+                y=torch.arange(start,start+count,device=a.device)%10 if a.conditional else None
+                batch=fm_sample(model,torch.randn(count,3,32,32,device=a.device,generator=sample_rng),steps=16,y=y)
+            else:
+                batch=model(torch.randn(count,model.zdim,device=a.device,generator=sample_rng))
+            generated.append(batch.cpu())
+    samples=torch.cat(generated)
+    y=torch.arange(a.sample_count)%10 if a.conditional else None
     torch.save({"model":model.state_dict(),"config":{k:str(v) if isinstance(v,Path) else v for k,v in vars(a).items()}},a.out/"model.pt")
     np.save(a.out/"samples.npy",samples.cpu().numpy())
     if a.model=="fm" and a.conditional: np.save(a.out/"conditioning_labels.npy",y.cpu().numpy())

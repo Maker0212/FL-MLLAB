@@ -6,7 +6,7 @@ import torch
 
 def moments(x):
     x = np.asarray(x, dtype=np.float64)
-    if x.ndim != 2 or len(x) < 2 or not np.isfinite(x).all():
+    if x.ndim != 2 or len(x) < 2 or x.shape[1]<1 or not np.isfinite(x).all():
         raise ValueError('features need >=2 finite rows')
     return x.mean(0), np.atleast_2d(np.cov(x, rowvar=False))
 
@@ -31,7 +31,7 @@ def trace_sqrt_product(cov1, cov2):
 
 def gaussian_fd(mu1, cov1, mu2, cov2, eps=1e-6, imag_tol=1e-3, method='eigh'):
     mu1, mu2, cov1, cov2 = [np.asarray(x, dtype=np.float64) for x in (mu1, mu2, cov1, cov2)]
-    if mu1.shape != mu2.shape or cov1.shape != cov2.shape or not all(np.isfinite(x).all() for x in (mu1, mu2, cov1, cov2)):
+    if mu1.ndim!=1 or not len(mu1) or mu1.shape != mu2.shape or cov1.shape != (len(mu1),len(mu1)) or cov1.shape != cov2.shape or not all(np.isfinite(x).all() for x in (mu1, mu2, cov1, cov2)):
         raise ValueError('invalid Gaussian moments')
     if method == 'eigh':
         tr_root, diag = trace_sqrt_product(cov1, cov2)
@@ -39,11 +39,12 @@ def gaussian_fd(mu1, cov1, mu2, cov2, eps=1e-6, imag_tol=1e-3, method='eigh'):
         if result < -1e-5 * max(1., float(np.trace(cov1) + np.trace(cov2))):
             raise FloatingPointError(f'negative FD beyond roundoff: {result}')
         return max(0., result), dict(diag, regularized=False)
-    root, _ = linalg.sqrtm(cov1 @ cov2, disp=False)
+    if method!='sqrtm': raise ValueError('unknown FD method')
+    root = linalg.sqrtm(cov1 @ cov2)
     regularized = False
     if not np.isfinite(root).all():
         offset = np.eye(cov1.shape[0]) * eps
-        root, _ = linalg.sqrtm((cov1 + offset) @ (cov2 + offset), disp=False)
+        root = linalg.sqrtm((cov1 + offset) @ (cov2 + offset))
         regularized = True
     imag = float(np.max(np.abs(root.imag))) if np.iscomplexobj(root) else 0.
     diag_imag=float(np.max(np.abs(np.diag(root).imag))) if np.iscomplexobj(root) else 0.
@@ -62,8 +63,8 @@ def fd(x, y):
 
 def kid_unbiased(x, y):
     x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
-    if len(x) < 2 or len(y) < 2:
-        raise ValueError('KID needs >=2 samples')
+    if x.ndim!=2 or y.ndim!=2 or x.shape[1]!=y.shape[1] or not x.shape[1] or min(len(x),len(y))<2 or not np.isfinite(x).all() or not np.isfinite(y).all():
+        raise ValueError('KID needs aligned finite feature matrices with >=2 samples')
     d = x.shape[1]
     xx, yy, xy = (x @ x.T / d + 1)**3, (y @ y.T / d + 1)**3, (x @ y.T / d + 1)**3
     return float((xx.sum() - np.trace(xx)) / (len(x) * (len(x) - 1))
@@ -71,7 +72,8 @@ def kid_unbiased(x, y):
 
 
 def kid(x, y, subsets=20, subset_size=100, seed=0):
-    if subset_size > min(len(x), len(y)) or subset_size < 2:
+    x,y=np.asarray(x),np.asarray(y)
+    if subsets<1 or subset_size > min(len(x), len(y)) or subset_size < 2:
         raise ValueError('KID subset too large/small')
     rng = np.random.default_rng(seed)
     values = [kid_unbiased(x[rng.choice(len(x), subset_size, False)], y[rng.choice(len(y), subset_size, False)])
@@ -82,7 +84,7 @@ def kid(x, y, subsets=20, subset_size=100, seed=0):
 
 def precision_recall(real, fake, k=3, chunk=256):
     real, fake = torch.as_tensor(real, dtype=torch.float64), torch.as_tensor(fake, dtype=torch.float64)
-    if min(len(real), len(fake)) <= k or k < 1:
+    if real.ndim!=2 or fake.ndim!=2 or real.shape[1]!=fake.shape[1] or real.shape[1]<1 or not torch.isfinite(real).all() or not torch.isfinite(fake).all() or min(len(real), len(fake)) <= k or k < 1 or chunk<1:
         raise ValueError('PR k outside sample size')
     def radii(x):
         return torch.cat([torch.cdist(x[i:i+chunk], x).kthvalue(k + 1, dim=1).values

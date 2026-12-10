@@ -10,6 +10,7 @@ import numpy as np
 import torch
 from .lora_core import attach_lora,adapter,set_adapter,merge_exact,merge_fedex,layers
 from .federated import weighted_mean
+from .model_identity import fingerprint,COMPONENTS
 
 
 def main():
@@ -30,7 +31,10 @@ def main():
     if min(a.rounds,a.local_steps,a.batch,a.rank)<1 or a.lr<=0: p.error("positive training quantities required")
     if a.mode=="central" and a.aggregation!="factor": p.error("central uses factor training")
     from diffusers import UNet2DConditionModel,DDPMScheduler
+    model_id=fingerprint(a.model,COMPONENTS)
     with np.load(a.cache,allow_pickle=False) as d:
+        if 'model_sha256' not in d or d['model_sha256'].shape!=() or str(d['model_sha256'].item())!=model_id:
+            p.error('cache model fingerprint mismatch; regenerate with sd_cache')
         lat=np.asarray(d["latents"],dtype=np.float32)
         emb=np.asarray(d["embeddings"],dtype=np.float32)
         domains=d["domains"]
@@ -79,7 +83,7 @@ def main():
             set_adapter(model,weighted_mean(ends,[1/len(ends)]*len(ends)))
         history.append({"round":r+1,"loss":sum(losses)/len(losses),"examples":(r+1)*len(groups)*a.local_steps*a.batch})
     config={k:str(v) if isinstance(v,Path) else v for k,v in vars(a).items()}
-    result={"adapter":{k:v.cpu() for k,v in adapter(model).items()},"delta":{k:m.delta.detach().cpu() for k,m in layers(model).items() if m.delta is not None},"rank":a.rank,"aggregation":a.aggregation,"seed":a.seed}
+    result={"model_sha256":model_id,"adapter":{k:v.cpu() for k,v in adapter(model).items()},"delta":{k:m.delta.detach().cpu() for k,m in layers(model).items() if m.delta is not None},"rank":a.rank,"aggregation":a.aggregation,"seed":a.seed}
     torch.save(result,a.out/"adapter.pt")
     (a.out/"training.json").write_text(json.dumps({"config":config,"info":info,"history":history},indent=2))
 
